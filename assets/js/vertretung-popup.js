@@ -1,35 +1,71 @@
 (function () {
-  var HIDE_FROM = Date.UTC(2026, 9, 30, 17, 0, 0);
-  if (Date.now() >= HIDE_FROM) return;
+  // Urlaub der Praxis (inklusive). Daten als 'JJJJ-MM-TT', Vergleich als String funktioniert,
+  // weil das Format lexikographisch der Zeitreihenfolge entspricht.
+  var VACATION = { from: '2026-12-21', to: '2026-12-31' };
+
+  // Heutiges Datum in Berliner Zeit (nicht Geräte-Zeitzone), damit der Wechsel um Mitternacht
+  // für alle Besucher zur gleichen Zeit passiert.
+  function todayBerlin() {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit'
+      }).format(new Date());
+    } catch (e) {
+      var d = new Date();
+      return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    }
+  }
+  var today = todayBerlin();
+  if (today > VACATION.to) return;
 
   var isEnglish = /^\/en(\/|$)/.test(location.pathname) ||
                   (document.documentElement.lang || '').toLowerCase().indexOf('en') === 0;
   var lang = isEnglish ? 'en' : 'de';
-  var storageKey = 'vertretung-2026-10-popup-' + lang;
+  var storageKey = 'urlaub-2026-12-popup-' + lang;
 
   var texts = {
     de: {
       badge: 'Wichtiger Hinweis',
-      title: 'Vertretung nächste Woche',
-      intro: 'In der kommenden Woche übernehmen folgende Praxen die Vertretung:',
+      title: 'Praxis im Urlaub',
+      intro: 'Unsere Praxis ist vom 21.12. bis 31.12.2026 urlaubsbedingt geschlossen. ' +
+             'Die Vertretung übernehmen folgende Praxen:',
       close: 'Verstanden',
-      launcher: 'Vertretung',
-      launcherLabel: 'Informationen zur Vertretung anzeigen'
+      launcher: 'Urlaub',
+      launcherLabel: 'Informationen zu Urlaub und Vertretung anzeigen'
     },
     en: {
       badge: 'Important notice',
-      title: 'Cover next week',
-      intro: 'The following practices will provide cover next week:',
+      title: 'Practice on holiday',
+      intro: 'Our practice is closed for holiday from 21 to 31 December 2026. ' +
+             'The following practices will provide cover:',
       close: 'Got it',
-      launcher: 'Cover',
-      launcherLabel: 'Show cover information'
+      launcher: 'Holiday',
+      launcherLabel: 'Show holiday and cover information'
     }
   }[lang];
 
-  var doctors = [
-    { name: 'Dr. Oldenburg Kathrin', address: 'Alte Hellersdorfer Str. 121, 12629 Berlin' },
-    { name: 'Dr. Sylvia Fehrend', address: 'Hönowerstr.188, 12623 Berlin' }
+  // Jede Vertretung gilt von 'from' bis 'to' (inklusive). Abgelaufene Einträge werden unten
+  // herausgefiltert, sodass nur aktuelle und kommende Vertretungen im Hinweis erscheinen.
+  var allDoctors = [
+    { name: 'Mariya Petkova', address: 'Neue Grottkauer Str. 3, 12619 Berlin',
+      from: '2026-12-22', to: '2026-12-23' },
+    { name: 'MVZ Dr. Halimeh', address: 'Neue Grottkauer Str., Ärztehaus 3, 12629 Berlin',
+      from: '2026-12-23', to: '2026-12-24' },
+    { name: 'Dr. Kathrin Oldenburg', address: 'Alte Hellersdorfer Str. 121, 12629 Berlin',
+      from: '2026-12-28', to: '2026-12-28' }
   ];
+
+  var doctors = allDoctors.filter(function (d) { return d.to >= today; });
+
+  function fmtDate(iso) {
+    var p = iso.split('-');
+    return lang === 'en' ? ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+p[1] - 1] + ' ' + (+p[2])
+                         : p[2] + '.' + p[1] + '.';
+  }
+  function fmtRange(d) {
+    if (d.from === d.to) return fmtDate(d.from);
+    return fmtDate(d.from) + ' – ' + fmtDate(d.to);
+  }
 
   var css = '' +
     '.vp-overlay{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;' +
@@ -49,6 +85,7 @@
     '.vp-doc{border-left:3px solid #d5ad8f;padding-left:14px;margin-bottom:14px;}' +
     '.vp-doc-name{font-weight:600;font-size:.98rem;margin:0 0 4px;}' +
     '.vp-doc p{margin:0;font-size:.9rem;line-height:1.5;color:#333;}' +
+    '.vp-doc .vp-doc-date{font-weight:500;color:#6e370e;}' +
     '.vp-btn{display:block;width:100%;margin-top:26px;padding:13px;border:0;border-radius:8px;background:#6e370e;' +
       'color:#fff;font-family:\'Poppins\',sans-serif;font-size:1rem;font-weight:500;cursor:pointer;transition:background .2s ease;}' +
     '.vp-btn:hover{background:#572800;}' +
@@ -86,6 +123,7 @@
     doctors.forEach(function (doctor) {
       html += '<div class="vp-doc">' +
         '<p class="vp-doc-name">' + esc(doctor.name) + '</p>' +
+        '<p class="vp-doc-date">' + esc(fmtRange(doctor)) + '</p>' +
         '<p>' + esc(doctor.address) + '</p>' +
         '</div>';
     });
